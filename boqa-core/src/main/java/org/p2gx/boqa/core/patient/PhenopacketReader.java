@@ -33,7 +33,7 @@ public class PhenopacketReader {
             JSONObject jsonObject = (JSONObject) obj;
             String phenopacketJsonString = jsonObject.toJSONString();
             Phenopacket.Builder phenoPacketBuilder = Phenopacket.newBuilder();
-            JsonFormat.parser().merge(phenopacketJsonString, phenoPacketBuilder);
+            JsonFormat.parser().ignoringUnknownFields().merge(phenopacketJsonString, phenoPacketBuilder);
             return phenoPacketBuilder.build();
         } catch (IOException e) {
             LOGGER.error("I/O error while loading phenopacket: {}", e.getMessage(), e);
