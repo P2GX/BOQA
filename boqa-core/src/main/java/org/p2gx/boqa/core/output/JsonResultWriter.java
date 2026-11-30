@@ -7,8 +7,11 @@ import com.github.luben.zstd.ZstdOutputStream;
 
 import org.p2gx.boqa.core.Writer;
 import org.p2gx.boqa.core.algorithm.AlgorithmParameters;
+import org.p2gx.boqa.core.analysis.BoqaPatientAnalyzer;
 import org.p2gx.boqa.core.analysis.PatientAnalysisResult;
 import org.p2gx.boqa.core.analysis.BoqaResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -40,56 +43,9 @@ import java.util.regex.Pattern;
  * @implNote Future enhancement: Consider parameterizing or customizing JSON output formatting (e.g., compact vs. indented).
  */
 public class JsonResultWriter implements Writer {
+    private static final Logger LOGGER = LoggerFactory.getLogger(JsonResultWriter.class);
 
     private static final Pattern DATE_PATTERN = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
-
-    public void minimalisticWriteResults(List<PatientAnalysisResult> patientAnalysisResults,
-                                         Path outPath,
-                                         boolean compress) {
-        Metadata metadata = new Metadata(
-                Instant.now().toString(),
-                "UNKNOWN",
-                "UNKNOWN",
-                // TODO fix hardcoded version
-                //Map.of("phenopacketStoreVersion", "v0.1.24"),
-                Map.of("alpha", "UNKNOWN", "beta", "UNKNOWN"),
-                "cliArgs",
-                Map.of(
-                        "javaVersion", System.getProperty("java.version"),
-                        "os", System.getProperty("os.name"),
-                        "arch", System.getProperty("os.arch"),
-                        "boqaVersion", "UNKNOWN"
-                )
-        );
-        ResultBundle bundle = new ResultBundle(metadata, patientAnalysisResults);
-        ObjectMapper mapper = new ObjectMapper();
-
-        mapper.enable(SerializationFeature.INDENT_OUTPUT);
-        if (compress) {
-            try (
-                    OutputStream fileOut = Files.newOutputStream(outPath);
-                    ZstdOutputStream zstdOut = new ZstdOutputStream(fileOut)
-            ) {
-                mapper.writeValue(zstdOut, bundle);
-            } catch (IOException e) {
-                throw new UncheckedIOException(
-                        "Could not write results to " + outPath,
-                        e
-                );
-            }
-        } else {
-            try (OutputStream out = Files.newOutputStream(outPath)) {
-                mapper.writeValue(out, bundle);
-            }
-            catch (IOException e) {
-                throw new UncheckedIOException(
-                        "Could not write results to " + outPath,
-                        e
-                );
-            }
-        }
-
-    }
 
     @Override
     public void writeResults(List<PatientAnalysisResult> patientAnalysisResults,
@@ -102,25 +58,43 @@ public class JsonResultWriter implements Writer {
     ) throws IOException {
 
         ObjectMapper mapper = new ObjectMapper();
-        JsonNode root;
+        if (hpoPath == null) {
+            LOGGER.info("The path to the HPO is null, setting to \"unknown\" in output file.");
+            hpoPath = Path.of("unknown");
+        }
+        String hpoVersion;
+
         try (InputStream in = Files.newInputStream(hpoPath)) {
-            root = mapper.readTree(in);
+            JsonNode root = mapper.readTree(in);
+            String versionUrl = root
+                    .path("graphs")
+                    .get(0)
+                    .path("meta")
+                    .path("version")
+                    .asText();
+
+            hpoVersion = extractHpVersion(versionUrl);
+        }
+        catch (IOException exception){
+            LOGGER.warn("The path to the HPO seems unknwon, unclear what was used! Setting it to \"unknown\" in the output file.");
+            hpoVersion = "unknown";
         }
 
-        String versionUrl = root
-                .path("graphs")
-                .get(0)
-                .path("meta")
-                .path("version")
-                .asText();
-
-        String hpoVersion = extractHpVersion(versionUrl);
         String hpoaVersion = readHpoaVersion(hpoaPath);
         String boqaVersion = JsonResultWriter.class
                 .getPackage()
                 .getImplementationVersion();
         if (boqaVersion == null) {
+            LOGGER.info("The BOQA version could not be retrieved, setting it to \"unknown\" in output file.");
             boqaVersion = "unknown";
+        }
+        if (algorithmParams == null) {
+            algorithmParams = Map.of("alpha", "unkown", "beta", "unkown");
+            LOGGER.info("Algorithm parameters are null, setting them both to \"unknown\" in output file.");
+        }
+        if (cliArgs == null) {
+            LOGGER.info("CLI arguments are null, setting them to \"unknown\" in output file.");
+            cliArgs = "unknown";
         }
         Metadata metadata = new Metadata(
                 Instant.now().toString(),
@@ -154,7 +128,8 @@ public class JsonResultWriter implements Writer {
         }
     }
 
-    public static String extractHpVersion(String versionUrl) {
+    public static String extractHpVersion(String versionUrl) throws IOException {
+
         return Arrays.stream(versionUrl.split("/"))
                 .filter(part -> DATE_PATTERN.matcher(part).matches())
                 .findFirst()
@@ -162,6 +137,10 @@ public class JsonResultWriter implements Writer {
     }
 
     public static String readHpoaVersion(Path hpoaPath) throws IOException {
+        if (hpoaPath == null) {
+            LOGGER.info("The path to the HPOA is null, setting to \"unknown\" in output file.");
+            return "unknown";
+        }
         try (BufferedReader reader = Files.newBufferedReader(hpoaPath, StandardCharsets.UTF_8)) {
             return readVersionFromReader(reader);
         }
