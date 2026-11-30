@@ -137,6 +137,9 @@ public final class BoqaPatientAnalyzer {
         List<AlgorithmResult> allResults = new ArrayList<>();
         rawLogBoqaResults.forEach(r -> {
             double normProb = Math.exp(r.boqaScore() - maxLogP) / sum;
+            // TODO here (or in computeBoqaResultsRawLog) we can place an interface that allows
+            //    us to try different scoring approaches, as long as they don't need blended and
+            //    not blended results at the same time
             allResults.add(new AlgorithmResult(normProb, r.candidateDisease(), r.counts()));
         });
 
@@ -166,6 +169,8 @@ public final class BoqaPatientAnalyzer {
         return candidateResults.stream()
                 .filter(r ->
                         !(r instanceof CandidateResult.BlendedResult)
+                                // TODO this here is where we can place code that needs both blended
+                                //  and non-blended results at the same time
                                 || r.improvedComparedToBestSingleDisease())
                 .sorted()
                 .limit(resultsLimit)
