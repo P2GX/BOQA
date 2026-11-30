@@ -43,12 +43,15 @@ public interface PatientData {
         return Set.of();
     }
 
-    /** The Exomiser provides us with a List of HPO identifiers as Strings. */
+    static PatientData fromObservedHpoTermList(String id, List<String> observed) {
+        Set<TermId> observedTidSet = observed.stream()
+                .map(TermId::of)
+                .collect(toSet());
+        return new DefaultPatientData(id, observedTidSet);
+    }
+
     static PatientData fromObservedHpoTermList(List<String> observed) {
         String randomId = java.util.UUID.randomUUID().toString();
-        Set<TermId> observedTidSet = observed.stream()
-            .map(TermId::of)
-            .collect(toSet());
-        return new DefaultPatientData(randomId, observedTidSet);
+        return fromObservedHpoTermList(randomId, observed);
     }
 }

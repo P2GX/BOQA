@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
 import java.util.zip.GZIPInputStream;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,7 +25,7 @@ class JsonResultWriterTest {
     }
 
     @Test
-    void testExtractHpVersion() {
+    void testExtractHpVersion() throws IOException {
         assertEquals("2025-05-06", JsonResultWriter.extractHpVersion(
                 "http://purl.obolibrary.org/obo/hp/releases/2025-05-06/hp.json"));
         assertEquals("unknown", JsonResultWriter.extractHpVersion(

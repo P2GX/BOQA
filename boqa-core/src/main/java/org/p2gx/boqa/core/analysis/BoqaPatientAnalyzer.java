@@ -62,10 +62,12 @@ public final class BoqaPatientAnalyzer {
                         BoqaCounts bc = counter.computeBoqaCounts(
                                 dc.observedHpoTermids());
                         double rawScore = computeUnnormalizedLogProbability(params, bc);
-                        return new AlgorithmResult(bc,rawScore, dc);
+                        return new AlgorithmResult(rawScore, dc, bc);
                     })
                 .collect(Collectors.toCollection(ArrayList::new));
     }
+
+
 
     /**
      * To do, consider making API a little more convenient and reduced code
@@ -135,59 +137,71 @@ public final class BoqaPatientAnalyzer {
         List<AlgorithmResult> allResults = new ArrayList<>();
         rawLogBoqaResults.forEach(r -> {
             double normProb = Math.exp(r.boqaScore() - maxLogP) / sum;
-            allResults.add(new AlgorithmResult(r.counts(), normProb, r.candidate()));
+            // TODO here (or in computeBoqaResultsRawLog) we can place an interface that allows
+            //    us to try different scoring approaches, as long as they don't need blended and
+            //    not blended results at the same time
+            allResults.add(new AlgorithmResult(normProb, r.candidateDisease(), r.counts()));
         });
 
         // Use CandidateResult only now. Filter out blended and create map from single diseases to allResults
-        Map<String, AlgorithmResult> singleResultsById = allResults.stream()
-                .filter(r -> r.candidate() instanceof CandidateDisease.SingleDisease)
-                .collect(Collectors.toMap(
-                        r -> ((CandidateDisease.SingleDisease) r.candidate())
-                                .disease().diseaseId(),
-                        Function.identity()
-                ));
+        Map<TargetDisease.DiseaseGeneKey, AlgorithmResult> singleResultsByKey =
+                allResults.stream()
+                        .filter(r -> r.candidateDisease() instanceof CandidateDisease.SingleDisease single
+                                && single.disease() instanceof TargetDisease.PhenotypeAndGene)
+                        .collect(Collectors.toMap(
+                                r -> {
+                                    var single =
+                                            (CandidateDisease.SingleDisease) r.candidateDisease();
+                                    var disease =
+                                            (TargetDisease.PhenotypeAndGene) single.disease();
+
+                                    return new TargetDisease.DiseaseGeneKey(
+                                            disease.diseaseId(),
+                                            disease.geneId());
+                                },
+                                Function.identity()
+                        ));
+
         List<CandidateResult> candidateResults = allResults.stream()
-                .map(r -> toCandidateResult(r, singleResultsById))
+                .map(r -> toCandidateResult(r, singleResultsByKey))
                 .toList();
 
         return candidateResults.stream()
                 .filter(r ->
                         !(r instanceof CandidateResult.BlendedResult)
+                                // TODO this here is where we can place code that needs both blended
+                                //  and non-blended results at the same time
                                 || r.improvedComparedToBestSingleDisease())
                 .sorted()
                 .limit(resultsLimit)
                 .toList();
     }
 
-//    private static DiseaseComponent toDiseaseComponent(
-//            BoqaResultNew result,
-//            CandidateDiseaseNew.SingleDiseaseNew candidate) {
-//
-//        return new DiseaseComponent(
-//                candidate.disease(),
-//                result.counts(),
-//                result.boqaScore()
-//        );
-//    }
-    private static CandidateResult toCandidateResult(
-            AlgorithmResult result,
-            Map<String, AlgorithmResult> singleResultsById) {
 
-        return switch (result.candidate()) {
-            case CandidateDisease.SingleDisease ignored -> new CandidateResult.SingleResult(result);
-            case CandidateDisease.BlendedDisease blended -> {
-                List<AlgorithmResult> components = blended.components().stream()
-                        .map(TargetDisease.PhenotypeAndGene::diseaseId)
-                        .map(singleResultsById::get)
-                        .toList();
+private static CandidateResult toCandidateResult(
+        AlgorithmResult result,
+        Map<TargetDisease.DiseaseGeneKey, AlgorithmResult> singleResultsByKey) {
 
-                yield new CandidateResult.BlendedResult(
-                        components,
-                        result
-                );
-            }
-        };
-    }
+    return switch (result.candidateDisease()) {
+        case CandidateDisease.SingleDisease ignored ->
+                new CandidateResult.SingleResult(result);
+
+        case CandidateDisease.BlendedDisease blended -> {
+            List<AlgorithmResult> components =
+                    blended.diseaseComponentsOfBlended().stream()
+                            .map(disease -> new TargetDisease.DiseaseGeneKey(
+                                    disease.diseaseId(),
+                                    disease.geneId()))
+                            .map(singleResultsByKey::get)
+                            .toList();
+
+            yield new CandidateResult.BlendedResult(
+                    components,
+                    result
+            );
+        }
+    };
+}
 
     /**
      * Computes the un-normalized BOQA log probability for given BoqaCounts and
