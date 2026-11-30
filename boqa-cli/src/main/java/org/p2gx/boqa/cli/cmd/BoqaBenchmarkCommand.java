@@ -224,7 +224,6 @@ public class BoqaBenchmarkCommand implements Callable<Integer>  {
         LOGGER.info("Writing results to {}", outPath);
         String cliArgs = String.join(" ", spec.commandLine().getParseResult().originalArgs());
         Writer writer = new JsonResultWriter();
-        //TODO output format has not been checked
         writer.writeResults(
                 patientAnalysisResults,
                 Paths.get(ontologyFile),
