@@ -9,6 +9,7 @@ import org.monarchinitiative.phenol.ontology.data.TermId;
 import org.p2gx.boqa.core.*;
 import org.p2gx.boqa.core.algorithm.AlgorithmParameters;
 import org.p2gx.boqa.core.algorithm.BoqaCounterFactory;
+import org.p2gx.boqa.core.algorithm.EmptyQueryException;
 import org.p2gx.boqa.core.algorithm.SetCounter;
 import org.p2gx.boqa.core.analysis.PatientAnalysisResult;
 import org.p2gx.boqa.core.analysis.BoqaPatientAnalyzer;
@@ -28,12 +29,13 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Spec;
 
 import java.io.IOException;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -88,11 +90,19 @@ public class BoqaBenchmarkCommand implements Callable<Integer>  {
             description = "Input a text file with list of absolute paths to phenopackets.")
     Path phenopacketFile;
 
+    private Integer numOfThreads;
+
     @CommandLine.Option(
-            names={"-n","--num-of-processes"},
-            description ="Number of processes that will run in parallel (default: ${DEFAULT-VALUE}).",
-            defaultValue = "1")
-    private int numOfProcesses;
+            names={"-n","--num-of-threads"},
+            paramLabel = "<threads>",
+            description ="Number of threads used for scoring (default: all available cores).")
+    void setNumOfThreads(int numOfThreads) {
+        if (numOfThreads < 1) {
+            throw new CommandLine.ParameterException(spec.commandLine(),
+                    "Error: -n must be at least 1, got " + numOfThreads);
+        }
+        this.numOfThreads = numOfThreads;
+    }
 
     @CommandLine.Option(
             names = "--out",
@@ -107,13 +117,13 @@ public class BoqaBenchmarkCommand implements Callable<Integer>  {
 
     @CommandLine.Option(
             names={"-a","--alpha"},
-            description = "Float value such that 0<alpha<1 (default: ${DEFAULT-VALUE}).",
+            description = "Float value such that 0<alpha<1 and alpha+beta<1 (default: ${DEFAULT-VALUE}).",
             defaultValue = "5.241914347119568E-05")
     Double alpha;
 
     @CommandLine.Option(
             names={"-b","--beta"},
-            description = "Float value such that 0<beta<1 (default: ${DEFAULT-VALUE}).",
+            description = "Float value such that 0<beta<1 and alpha+beta<1 (default: ${DEFAULT-VALUE}).",
             defaultValue = "0.9")
     Double beta;
 
@@ -138,11 +148,7 @@ public class BoqaBenchmarkCommand implements Callable<Integer>  {
         Ontology hpo = OntologyLoader.loadOntology(Paths.get(ontologyFile).toFile());
         LOGGER.debug("Ontology loaded successfully from {}", ontologyFile);
 
-        try {
-            Files.createDirectory(outPath.getParent());
-        } catch (FileAlreadyExistsException e) {
-            LOGGER.info("Directory {} already exists, continuing...", e.getMessage());
-        }
+        createOutputDirectory();
 
         // Parse disease-HPO associations into DiseaseData object
         LOGGER.info("Importing disease phenotype associations {} from file: {} ...", diseaseDatabases.toString(), phenotypeAnnotationFile);
@@ -195,18 +201,26 @@ public class BoqaBenchmarkCommand implements Callable<Integer>  {
         LOGGER.info("Results limit set to {}", limit);
         // For each line in the phenopacketFile compute counts (run the analysis) and add them to boqaAnalysisResults
         try (Stream<String> stream = Files.lines(phenopacketFile)) {
-            patientAnalysisResults = stream
+            patientAnalysisResults = runWithThreadLimit(() -> stream
                     .map(Path::of)
                     .parallel()
                     .map(singleFile -> {
-                        PatientData ppkt = new PhenopacketData(singleFile, hpo);
+                        PatientData ppkt = new PhenopacketData(singleFile);
                         // TODO test how long this takes, we are recomputing disease layers, but we also have a cache in ontology traverser...
                         // Initialize Counter
-                        Counter counter = context.createCounter(ppkt.getObservedTerms());
-                        LOGGER.debug("Initialized Counter with {} diseases.", diseaseData.size());
+                        List<CandidateResult> candidateResults;
+                        try {
+                            Counter counter = context.createCounter(ppkt.getObservedTerms());
+                            LOGGER.debug("Initialized Counter with {} diseases.", diseaseData.size());
 
-                        List<CandidateResult> candidateResults = BoqaPatientAnalyzer.computeBoqaResults(
-                                ppkt, counter, limit, params,  diseaseCandidateList);
+                            candidateResults = BoqaPatientAnalyzer.computeBoqaResults(
+                                    ppkt, counter, limit, params,  diseaseCandidateList);
+                        } catch (EmptyQueryException e) {
+                            // Report the phenopacket with an empty result list
+                            LOGGER.warn("Phenopacket {}: {}. It is reported with an empty result list.",
+                                    ppkt.getID(), e.getMessage());
+                            candidateResults = List.of();
+                        }
                         PatientAnalysisResult patientAnalysisResult = new PatientAnalysisResult(
                                 ppkt, candidateResults.stream().limit(limit).toList());
 
@@ -216,7 +230,7 @@ public class BoqaBenchmarkCommand implements Callable<Integer>  {
                         }
                         return patientAnalysisResult;
                     })
-                    .toList();
+                    .toList());
         } catch (IOException e) {
             LOGGER.warn("Could not read phenopacket list from {}", phenopacketFile, e);
         }
@@ -235,5 +249,37 @@ public class BoqaBenchmarkCommand implements Callable<Integer>  {
         );
         LOGGER.info("BOQA analysis completed successfully.");
         return 0;
+    }
+
+    /**
+     * Creates the folder of the output file, including all missing parent folders.
+     * A file name without a folder refers to the current folder.
+     */
+    protected void createOutputDirectory() throws IOException {
+        Path outputDirectory = outPath.toAbsolutePath().getParent();
+        if (Files.isDirectory(outputDirectory)) {
+            LOGGER.info("Output folder {} already exists, continuing...", outputDirectory);
+        } else {
+            Files.createDirectories(outputDirectory);
+            LOGGER.info("Created output folder {}", outputDirectory);
+        }
+    }
+
+    /**
+     * Runs the task in its own thread pool with the number of threads given by -n (default: all
+     * available cores). Parallel streams started inside the task, including nested ones, use this pool.
+     */
+    protected <T> T runWithThreadLimit(Callable<T> task) throws Exception {
+        int threadCount = (numOfThreads != null) ? numOfThreads : Runtime.getRuntime().availableProcessors();
+        LOGGER.info("Number of scoring threads: {}", threadCount);
+        try (ForkJoinPool pool = new ForkJoinPool(threadCount)) {
+            return pool.submit(task).get();
+        } catch (ExecutionException e) {
+            // Rethrow the task's own exception instead of the wrapper
+            if (e.getCause() instanceof Exception cause) {
+                throw cause;
+            }
+            throw e;
+        }
     }
 }
