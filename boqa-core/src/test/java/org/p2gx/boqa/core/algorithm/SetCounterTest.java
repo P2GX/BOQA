@@ -61,7 +61,7 @@ class SetCounterTest {
     @CsvFileSource(
             resources = "boqa_counts_for_top_ranked_diseases.csv",
             delimiter = ',',
-            numLinesToSkip = 2
+            numLinesToSkip = 1
             // useHeadersInDisplayName = true // does not work, don't use it
     )
     void testAgainstReference(
