@@ -50,7 +50,7 @@ class SetCounterTest {
 
     @ParameterizedTest(name = "[{index}] {arguments}")
     @CsvFileSource(
-            resources = "boqa_counts_for_top_ranked_diseases.csv",
+            resources = "boqa_counts_for_diagnosed_diseases.csv",
             delimiter = ',',
             numLinesToSkip = 1
             // useHeadersInDisplayName = true // does not work, don't use it
