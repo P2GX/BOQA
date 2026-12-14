@@ -31,15 +31,15 @@ public class SetCounter implements Counter {
      * These counts are related to true/false positives and true/false negatives, and are used later to compute the
      * probability that a patient has the input disease.
      *
-     * @param diseaseObservedHpoIds
+     * @param diseaseAnnotatedHpoIds
      * @return a {@link BoqaCounts} record containing the four counts for this disease-patient pair
      * @implNote Consider caching children of all ON nodes to improve offNodesCount calculation.
      */
     public BoqaCounts computeBoqaCounts(
-             Set<TermId> diseaseObservedHpoIds
+             Set<TermId> diseaseAnnotatedHpoIds
      ) {
         Set<TermId> diseaseLayer = ontologyTraverser.getObservedWithAncestors(
-                diseaseObservedHpoIds);
+                diseaseAnnotatedHpoIds);
 
         // TP
         Set<TermId> truePositives = new HashSet<>(diseaseLayer);

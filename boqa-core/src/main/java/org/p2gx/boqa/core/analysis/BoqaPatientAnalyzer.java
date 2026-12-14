@@ -60,7 +60,7 @@ public final class BoqaPatientAnalyzer {
                 .parallelStream() // fast: computes counts + scores in parallel
                 .map( dc-> {
                         BoqaCounts bc = counter.computeBoqaCounts(
-                                dc.observedHpoTermids());
+                                dc.annotatedHpoTermIds());
                         double rawScore = computeUnnormalizedLogProbability(params, bc);
                         return new AlgorithmResult(rawScore, dc, bc);
                     })
