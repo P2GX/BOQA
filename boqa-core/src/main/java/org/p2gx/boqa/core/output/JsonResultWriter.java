@@ -2,7 +2,7 @@ package org.p2gx.boqa.core.output;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.ObjectWriter;
 import com.github.luben.zstd.ZstdOutputStream;
 
 import org.p2gx.boqa.core.Writer;
@@ -39,7 +39,8 @@ import java.util.regex.Pattern;
  *
  * @author
  *   <a href="mailto:leonardo.chimirri@bih-charite.de">Leonardo Chimirri</a>
- * @implNote The JSON is indented for readability via {@link com.fasterxml.jackson.databind.SerializationFeature#INDENT_OUTPUT}.
+ * @implNote The JSON is indented down to the list of results, and each result is written on one line,
+ * via {@link DepthLimitedPrettyPrinter}.
  * @implNote Future enhancement: Consider parameterizing or customizing JSON output formatting (e.g., compact vs. indented).
  */
 public class JsonResultWriter implements Writer {
@@ -47,6 +48,8 @@ public class JsonResultWriter implements Writer {
 
     private static final Pattern DATE_PATTERN = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
     static final String ZST_SUFFIX = ".zst";
+    // Depth of the list of results: file, results, patient, boqaResults
+    static final int RESULT_LIST_DEPTH = 4;
 
     @Override
     public void writeResults(List<PatientAnalysisResult> patientAnalysisResults,
@@ -114,7 +117,8 @@ public class JsonResultWriter implements Writer {
         );
 
         ResultBundle bundle = new ResultBundle(metadata, patientAnalysisResults);
-        mapper.enable(SerializationFeature.INDENT_OUTPUT);
+        // Indent down to the list of results; write each result on one line
+        ObjectWriter resultWriter = mapper.writer(new DepthLimitedPrettyPrinter(RESULT_LIST_DEPTH));
         if (compress) {
             Path compressedPath = withZstSuffix(outPath);
             LOGGER.info("Writing zstd-compressed results to {}", compressedPath);
@@ -122,12 +126,12 @@ public class JsonResultWriter implements Writer {
                     OutputStream fileOut = Files.newOutputStream(compressedPath);
                     ZstdOutputStream zstdOut = new ZstdOutputStream(fileOut)
             ) {
-                mapper.writeValue(zstdOut, bundle);
+                resultWriter.writeValue(zstdOut, bundle);
             }
         } else {
             LOGGER.info("Writing results to {}", outPath);
             try (OutputStream out = Files.newOutputStream(outPath)) {
-                mapper.writeValue(out, bundle);
+                resultWriter.writeValue(out, bundle);
             }
         }
     }
