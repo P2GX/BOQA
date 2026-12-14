@@ -57,7 +57,6 @@ class SetCounterTest {
         }
     }
 
-    @Tag("expensive_test")
     @ParameterizedTest(name = "[{index}] {arguments}")
     @CsvFileSource(
             resources = "boqa_counts_for_top_ranked_diseases.csv",
@@ -65,20 +64,7 @@ class SetCounterTest {
             numLinesToSkip = 2
             // useHeadersInDisplayName = true // does not work, don't use it
     )
-    void testAgainstReferenceFull(
-            String jsonFile,
-            String diagnosedDiseaseId,
-            int tnExp,
-            int fnExp,
-            int fpExp,
-            int tpExp
-    ) throws URISyntaxException, IOException {
-        testComputeBoqaCountsAgainstReference(jsonFile, diagnosedDiseaseId, tnExp, fnExp, fpExp, tpExp);
-    }
-
-    @ParameterizedTest(name = "[{index}] {arguments}")
-    @CsvFileSource(resources = "few_examples_boqa_counts_for_top_ranked_diseases.csv", numLinesToSkip = 2)
-    void testAgainstReferenceSubset(
+    void testAgainstReference(
             String jsonFile,
             String diagnosedDiseaseId,
             int tnExp,
