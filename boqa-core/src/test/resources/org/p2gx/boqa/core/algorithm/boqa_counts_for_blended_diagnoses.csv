@@ -1,0 +1,27 @@
+# Reference counts for BlendedCountsTest: Java BOQA counts for the 7 phenopackets in melded-phenopackets, each with two diagnoses A and B
+# Three rows per phenopacket: disease A, disease B and the blended disease AB, which has all annotations of A and B
+# Computed with QdTest from the code before the refactoring (c89782b); HPO and HPOA v2025-05-06; diseases read with phenol 2.1.6 (DiseaseDataPhenolIngest, OMIM only, cohort size 100)
+# Only terms below Phenotypic abnormality (HP:0000118) and their ancestors are counted; the root HP:0000001 is removed
+# Columns 001,011,101,111 are named as in the original BOQA paper and hold tn, fn, fp, tp; the IDs of AB are joined by +
+PHENOPACKET_ID,CANDIDATE_DISEASE_IDS,001,011,101,111
+PMID_27848944_LOVD_ID_00080793.json,OMIM:246200,203,21,24,22
+PMID_27848944_LOVD_ID_00080793.json,OMIM:614889,223,1,42,4
+PMID_27848944_LOVD_ID_00080793.json,OMIM:246200+OMIM:614889,203,21,23,23
+PMID_27848944_LOVD_ID_00080794.json,OMIM:109400,265,35,22,31
+PMID_27848944_LOVD_ID_00080794.json,OMIM:613670,280,20,26,27
+PMID_27848944_LOVD_ID_00080794.json,OMIM:109400+OMIM:613670,255,45,16,37
+PMID_36186652_proband.json,OMIM:151100,531,21,29,63
+PMID_36186652_proband.json,OMIM:616294,529,23,49,43
+PMID_36186652_proband.json,OMIM:151100+OMIM:616294,517,35,14,78
+PMID_37501760_proband.json,OMIM:220290,225,1,33,5
+PMID_37501760_proband.json,OMIM:608629,207,19,14,24
+PMID_37501760_proband.json,OMIM:220290+OMIM:608629,206,20,11,27
+PMID_39101156_Case_Report.json,OMIM:231690,364,4,38,18
+PMID_39101156_Case_Report.json,OMIM:300475,357,11,23,33
+PMID_39101156_Case_Report.json,OMIM:231690+OMIM:300475,353,15,10,46
+PMID_41409309_Proband.json,OMIM:601358,653,68,45,105
+PMID_41409309_Proband.json,OMIM:615314,711,10,95,55
+PMID_41409309_Proband.json,OMIM:601358+OMIM:615314,649,72,38,112
+PMID_41409309_third_child.json,OMIM:601358,351,48,13,65
+PMID_41409309_third_child.json,OMIM:615314,387,12,49,29
+PMID_41409309_third_child.json,OMIM:601358+OMIM:615314,347,52,12,66
