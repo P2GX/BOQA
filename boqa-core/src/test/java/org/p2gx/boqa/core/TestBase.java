@@ -17,6 +17,13 @@ import java.util.zip.GZIPInputStream;
 
 public class TestBase {
 
+    // Options for reading the diseases from the HPOA, as in the CLI
+    public static final Set<DiseaseDatabase> DISEASE_DATABASES = Set.of(DiseaseDatabase.OMIM);
+    public static final int COHORT_SIZE = 100;
+    // Sources of the test phenopackets, named in the headers of the reference count files
+    public static final String PHENOPACKETS_SOURCE = "phenopacket-store 0.1.24";
+    public static final String MELDED_PHENOPACKETS_SOURCE = "the mgd collection (exported 2026-02-06)";
+
     protected static Ontology hpo = null;
     private static HpoDiseases hpoDiseases = null;
 
@@ -32,7 +39,7 @@ public class TestBase {
 
     public static HpoDiseases hpoDiseases() throws IOException {
         if (hpoDiseases == null) {
-            HpoDiseaseLoaderOptions options = HpoDiseaseLoaderOptions.of(Set.of(DiseaseDatabase.OMIM), false, 100);
+            HpoDiseaseLoaderOptions options = HpoDiseaseLoaderOptions.of(DISEASE_DATABASES, false, COHORT_SIZE);
             HpoDiseaseLoader loader = HpoDiseaseLoaders.defaultLoader(hpo(), options);
             InputStream annotationStream = new GZIPInputStream(Objects.requireNonNull(TestBase.class
                     .getResourceAsStream("/org/p2gx/boqa/core/phenotype.v2025-05-06.hpoa.gz")));

@@ -1,8 +1,10 @@
-# Reference counts for SetCounterTest: Java BOQA counts for 100 phenopackets from phenopacket-store 0.1.24 and their diagnoses
-# Computed with the code before the refactoring (c89782b); HPO and HPOA v2025-05-06; diseases read with phenol 2.1.6 (DiseaseDataPhenolIngest, OMIM only, cohort size 100)
-# Only terms below Phenotypic abnormality (HP:0000118) and their ancestors are counted; the root HP:0000001 is removed
-# Columns 001,011,101,111 are named as in the original BOQA paper and hold tn, fn, fp, tp
-PHENOPACKET_ID,DIAGNOSED_DISEASE_ID,001,011,101,111
+# Reference counts for SetCounterTest: each phenopacket with its diagnosis
+# 100 phenopackets from phenopacket-store 0.1.24; HPO 2025-05-06, HPOA 2025-05-06 (OMIM, cohort size 100), phenol 2.1.6
+# Only terms below HP:0000118 are counted, without the root
+# Regenerate only after an intended change, check git diff and commit with that change:
+# ./mvnw -pl boqa-core test -Dtest='SetCounterTest,BlendedCountsTest' -DregenerateReferenceCounts=true
+# History: git log -- boqa-core/src/test/resources/org/p2gx/boqa/core/algorithm/boqa_counts_for_diagnosed_diseases.csv
+PHENOPACKET_ID,DIAGNOSED_DISEASE_ID,TN,FN,FP,TP
 PMID_28969374_Family2G653001Pt2.json,OMIM:617560,331,32,15,44
 PMID_38991538_Individual18-M92621.json,OMIM:620851,394,85,0,85
 PMID_37161035_Patient1.json,OMIM:620465,106,12,11,9

@@ -1,9 +1,10 @@
-# Reference counts for BlendedCountsTest: Java BOQA counts for the 7 phenopackets in melded-phenopackets, each with two diagnoses A and B
-# Three rows per phenopacket: disease A, disease B and the blended disease AB, which has all annotations of A and B
-# Computed with QdTest from the code before the refactoring (c89782b); HPO and HPOA v2025-05-06; diseases read with phenol 2.1.6 (DiseaseDataPhenolIngest, OMIM only, cohort size 100)
-# Only terms below Phenotypic abnormality (HP:0000118) and their ancestors are counted; the root HP:0000001 is removed
-# Columns 001,011,101,111 are named as in the original BOQA paper and hold tn, fn, fp, tp; the IDs of AB are joined by +
-PHENOPACKET_ID,CANDIDATE_DISEASE_IDS,001,011,101,111
+# Reference counts for BlendedCountsTest: each phenopacket with its diagnoses A, B and the blended disease A+B
+# 7 phenopackets from the mgd collection (exported 2026-02-06); HPO 2025-05-06, HPOA 2025-05-06 (OMIM, cohort size 100), phenol 2.1.6
+# Only terms below HP:0000118 are counted, without the root
+# Regenerate only after an intended change, check git diff and commit with that change:
+# ./mvnw -pl boqa-core test -Dtest='SetCounterTest,BlendedCountsTest' -DregenerateReferenceCounts=true
+# History: git log -- boqa-core/src/test/resources/org/p2gx/boqa/core/algorithm/boqa_counts_for_blended_diagnoses.csv
+PHENOPACKET_ID,CANDIDATE_DISEASE_IDS,TN,FN,FP,TP
 PMID_27848944_LOVD_ID_00080793.json,OMIM:246200,203,21,24,22
 PMID_27848944_LOVD_ID_00080793.json,OMIM:614889,223,1,42,4
 PMID_27848944_LOVD_ID_00080793.json,OMIM:246200+OMIM:614889,203,21,23,23

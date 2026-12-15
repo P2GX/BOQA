@@ -1,7 +1,10 @@
 package org.p2gx.boqa.core.algorithm;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 import org.monarchinitiative.phenol.ontology.data.TermId;
@@ -21,6 +24,7 @@ import org.phenopackets.schema.v2.core.Interpretation;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -36,6 +40,8 @@ import static org.p2gx.boqa.core.analysis.BoqaPatientAnalyzer.computeBoqaResults
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class BlendedCountsTest {
 
+    private static final String REFERENCE_FILE = "boqa_counts_for_blended_diagnoses.csv";
+
     private DiseaseData diseaseData;
     private BoqaCounterFactory counterFactory;
 
@@ -47,7 +53,8 @@ class BlendedCountsTest {
     }
 
     @ParameterizedTest(name = "[{index}] {arguments}")
-    @CsvFileSource(resources = "boqa_counts_for_blended_diagnoses.csv", numLinesToSkip = 1)
+    @DisabledIfSystemProperty(named = ReferenceCountsFile.REGENERATE_PROPERTY, matches = "true")
+    @CsvFileSource(resources = REFERENCE_FILE, numLinesToSkip = 1)
     void testAgainstReference(
             String jsonFile,
             String candidateDiseaseIds,
@@ -56,13 +63,43 @@ class BlendedCountsTest {
             int fpExp,
             int tpExp
     ) throws URISyntaxException {
+        assertEquals(new BoqaCounts(tpExp, fpExp, tnExp, fnExp), computeCounts(jsonFile, candidateDiseaseIds),
+                ReferenceCountsFile.failureMessage(REFERENCE_FILE));
+    }
+
+    /**
+     * Rewrites the reference file with the counts of the current code. Runs only with
+     * {@code -DregenerateReferenceCounts=true}; see the header of the reference file.
+     */
+    @Test
+    @EnabledIfSystemProperty(named = ReferenceCountsFile.REGENERATE_PROPERTY, matches = "true")
+    void regenerateReferenceCounts() throws URISyntaxException, IOException {
+        List<ReferenceCountsFile.Row> rows = new ArrayList<>();
+        for (ReferenceCountsFile.Row row : ReferenceCountsFile.readRows(REFERENCE_FILE)) {
+            rows.add(row.withCounts(computeCounts(row.phenopacketFile(), row.diseaseIds())));
+        }
+        ReferenceCountsFile.write(REFERENCE_FILE, BlendedCountsTest.class,
+                "each phenopacket with its diagnoses A, B and the blended disease A+B",
+                TestBase.MELDED_PHENOPACKETS_SOURCE, "CANDIDATE_DISEASE_IDS", rows);
+    }
+
+    private BoqaCounts computeCounts(String jsonFile, String candidateDiseaseIds) throws URISyntaxException {
         Path phenopacketPath = Path.of(Objects.requireNonNull(BlendedCountsTest.class
                 .getResource("/org/p2gx/boqa/core/melded-phenopackets/" + jsonFile)).toURI());
         Phenopacket phenopacket = PhenopacketReader.readPhenopacket(phenopacketPath);
 
         // Diseases A and B from the two diagnoses, each with its gene
-        List<TargetDisease.PhenotypeAndGene> diagnosedDiseases = phenopacket.getInterpretationsList().stream()
+        List<Diagnosis> diagnoses = phenopacket.getInterpretationsList().stream()
                 .map(Interpretation::getDiagnosis)
+                .toList();
+        for (Diagnosis diagnosis : diagnoses) {
+            String diseaseId = diagnosis.getDisease().getId();
+            if (!diseaseData.getDiseaseIds().contains(diseaseId)) {
+                throw new IllegalArgumentException(
+                        "Disease " + diseaseId + " of " + jsonFile + " is not in the HPOA");
+            }
+        }
+        List<TargetDisease.PhenotypeAndGene> diagnosedDiseases = diagnoses.stream()
                 .map(this::toTargetDisease)
                 .toList();
         // A, B and the blended disease AB
@@ -71,12 +108,12 @@ class BlendedCountsTest {
 
         Counter counter = counterFactory.createCounter(new PhenopacketData(phenopacket).getObservedTerms());
         Set<String> expectedDiseaseIds = Set.of(candidateDiseaseIds.split("\\+"));
-        BoqaCounts counts = computeBoqaResultsRawLog(counter, candidates).stream()
+        return computeBoqaResultsRawLog(counter, candidates).stream()
                 .filter(result -> result.candidateDisease().diseaseId().equals(expectedDiseaseIds))
                 .map(AlgorithmResult::counts)
                 .findFirst()
-                .orElseThrow();
-        assertEquals(new BoqaCounts(tpExp, fpExp, tnExp, fnExp), counts);
+                .orElseThrow(() -> new IllegalArgumentException(
+                        candidateDiseaseIds + " is not A, B or AB of " + jsonFile));
     }
 
     private TargetDisease.PhenotypeAndGene toTargetDisease(Diagnosis diagnosis) {
