@@ -35,7 +35,7 @@ public sealed interface CandidateDisease permits CandidateDisease.SingleDisease,
     Set<String> diseaseId();
     Set<String> diseaseLabel();
     @JsonIgnore
-    Set<TermId> observedHpoTermids();
+    Set<TermId> annotatedHpoTermIds();
     Set<TargetDisease> diseases();
    /**
      * A single Mendelian disease.
@@ -53,8 +53,8 @@ public sealed interface CandidateDisease permits CandidateDisease.SingleDisease,
         public Set<String> diseaseLabel(){ return Set.of(disease.diseaseLabel());}
 
         @Override
-        public Set<TermId> observedHpoTermids() {
-            return disease.observedHpoIds();
+        public Set<TermId> annotatedHpoTermIds() {
+            return disease.annotatedHpoIds();
         }
     }
 
@@ -89,9 +89,9 @@ public sealed interface CandidateDisease permits CandidateDisease.SingleDisease,
         }
 
         @Override
-        public Set<TermId> observedHpoTermids() {
+        public Set<TermId> annotatedHpoTermIds() {
             return diseaseComponentsOfBlended.stream().flatMap(
-                    d->d.observedHpoIds().stream()).collect(Collectors.toSet());
+                    d->d.annotatedHpoIds().stream()).collect(Collectors.toSet());
         }
     }
 

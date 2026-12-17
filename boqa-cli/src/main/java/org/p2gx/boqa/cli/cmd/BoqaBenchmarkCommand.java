@@ -137,7 +137,8 @@ public class BoqaBenchmarkCommand implements Callable<Integer>  {
 
     @CommandLine.Option(
             names={"-c","--compress"},
-            description = "Whether to compress results files with zstd (default: ${DEFAULT-VALUE}). This can reduce the results file " +
+            description = "Whether to compress results files with zstd and add the .zst suffix to the file name " +
+                    "(default: ${DEFAULT-VALUE}). This can reduce the results file " +
                     "size more than 30-fold. E.g. JSON output for roughly 9000 patients and 8000 diseases is of the order of 20GB."
             )
     boolean compress;
@@ -235,7 +236,6 @@ public class BoqaBenchmarkCommand implements Callable<Integer>  {
             LOGGER.warn("Could not read phenopacket list from {}", phenopacketFile, e);
         }
         LOGGER.info("Finished processing {} phenopackets.", fileCount.get());
-        LOGGER.info("Writing results to {}", outPath);
         String cliArgs = String.join(" ", spec.commandLine().getParseResult().originalArgs());
         Writer writer = new JsonResultWriter();
         writer.writeResults(

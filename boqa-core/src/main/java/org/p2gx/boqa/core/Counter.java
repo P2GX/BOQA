@@ -24,5 +24,5 @@ public interface Counter {
      */
     Set<String> getDiseaseIds();
 
-    BoqaCounts computeBoqaCounts(Set<TermId> diseaseObservedTerms);
+    BoqaCounts computeBoqaCounts(Set<TermId> diseaseAnnotatedHpoIds);
 }

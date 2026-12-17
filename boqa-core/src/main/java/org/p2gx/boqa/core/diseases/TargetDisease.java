@@ -19,7 +19,7 @@ public sealed interface TargetDisease permits TargetDisease.PhenotypeOnly, Targe
     String diseaseId();
     String diseaseLabel();
     @JsonIgnore
-    Set<TermId> observedHpoIds();
+    Set<TermId> annotatedHpoIds();
 
     /**
      * A disease target without associated gene information.
@@ -27,7 +27,7 @@ public sealed interface TargetDisease permits TargetDisease.PhenotypeOnly, Targe
     record PhenotypeOnly(
         String diseaseId,
         String diseaseLabel,
-        Set<TermId> observedHpoIds
+        Set<TermId> annotatedHpoIds
     ) implements TargetDisease {
         public PhenotypeOnly {
             Objects.requireNonNull(diseaseId, "diseaseId cannot be null");
@@ -43,7 +43,7 @@ public sealed interface TargetDisease permits TargetDisease.PhenotypeOnly, Targe
         String diseaseLabel,
         String geneId,
         String geneSymbol,
-        Set<TermId> observedHpoIds
+        Set<TermId> annotatedHpoIds
     ) implements TargetDisease {
         public PhenotypeAndGene {
             Objects.requireNonNull(diseaseId, "diseaseId cannot be null");

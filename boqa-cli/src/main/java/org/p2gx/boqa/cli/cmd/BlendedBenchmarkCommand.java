@@ -229,7 +229,6 @@ public class BlendedBenchmarkCommand extends BoqaBenchmarkCommand implements Cal
         }
         LOGGER.info("Finished processing {} iterations.", fileCount.get());
 
-        LOGGER.info("Writing results to {}", outPath);
         String cliArgs = String.join(" ", spec.commandLine().getParseResult().originalArgs());
         Writer writer = new JsonResultWriter();
         writer.writeResults(
