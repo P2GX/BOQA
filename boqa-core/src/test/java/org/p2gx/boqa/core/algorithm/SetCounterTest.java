@@ -3,28 +3,28 @@ package org.p2gx.boqa.core.algorithm;
 import org.monarchinitiative.phenol.ontology.data.TermId;
 import org.p2gx.boqa.core.Counter;
 import org.p2gx.boqa.core.DiseaseData;
+import org.p2gx.boqa.core.TestBase;
 import org.p2gx.boqa.core.analysis.CandidateResult;
 import org.p2gx.boqa.core.diseases.CandidateDisease;
-import org.p2gx.boqa.core.diseases.DiseaseDataParser;
+import org.p2gx.boqa.core.diseases.DiseaseDataPhenolIngest;
 import org.p2gx.boqa.core.diseases.TargetDisease;
 import org.p2gx.boqa.core.patient.PhenopacketData;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvFileSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.monarchinitiative.phenol.io.OntologyLoader;
 import org.monarchinitiative.phenol.ontology.data.Ontology;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.zip.GZIPInputStream;
 
 import static org.p2gx.boqa.core.analysis.BoqaPatientAnalyzer.computeBoqaResults;
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,64 +32,35 @@ import static org.junit.jupiter.api.Assertions.*;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SetCounterTest {
 
+    private static final String REFERENCE_FILE = "boqa_counts_for_diagnosed_diseases.csv";
+
     private DiseaseData diseaseData;
     private List<CandidateDisease> diseaseCandidateList;
     private Ontology hpo;
 
     @BeforeAll
     void setup() throws IOException {
-        try (InputStream annotationStream = new GZIPInputStream(SetCounterTest.class
-                .getResourceAsStream("/org/p2gx/boqa/core/phenotype.v2025-05-06.hpoa.gz"))) {
-            this.diseaseData = DiseaseDataParser.parseDiseaseDataFromHpoa(annotationStream);
-            List<TargetDisease.PhenotypeOnly> targetDiseaseList = diseaseData.getDiseaseIds().stream()
-                    .map(d -> new TargetDisease.PhenotypeOnly(d,"LABEL",
-                            diseaseData.getObservedDiseaseFeatures(d).stream()
-                                    .map(TermId::of).collect(Collectors.toSet())
-                    )).toList();
-            // TODO only single diseases ok?
-            this.diseaseCandidateList = CandidateDisease.createSingleDiseaseCandidates(targetDiseaseList);
-        }
-        try (
-            InputStream ontologyStream = new GZIPInputStream(Objects.requireNonNull(OntologyTraverserTest.class
-                    .getResourceAsStream("/org/p2gx/boqa/core/hp.v2025-05-06.json.gz")))
-        ) {
-            this.hpo = OntologyLoader.loadOntology(ontologyStream);
-        }
+        this.hpo = TestBase.hpo();
+        // Read the diseases with phenol, as the CLI and Exomiser do
+        this.diseaseData = DiseaseDataPhenolIngest.of(hpo, TestBase.hpoDiseases());
+        List<TargetDisease.PhenotypeOnly> targetDiseaseList = diseaseData.getDiseaseIds().stream()
+                .map(d -> new TargetDisease.PhenotypeOnly(d,"LABEL",
+                        diseaseData.getObservedDiseaseFeatures(d).stream()
+                                .map(TermId::of).collect(Collectors.toSet())
+                )).toList();
+        // TODO only single diseases ok?
+        this.diseaseCandidateList = CandidateDisease.createSingleDiseaseCandidates(targetDiseaseList);
     }
 
-    @Tag("expensive_test")
     @ParameterizedTest(name = "[{index}] {arguments}")
+    @DisabledIfSystemProperty(named = ReferenceCountsFile.REGENERATE_PROPERTY, matches = "true")
     @CsvFileSource(
-            resources = "boqa_counts_for_top_ranked_diseases.csv",
+            resources = REFERENCE_FILE,
             delimiter = ',',
-            numLinesToSkip = 2
+            numLinesToSkip = 1
             // useHeadersInDisplayName = true // does not work, don't use it
     )
-    void testAgainstReferenceFull(
-            String jsonFile,
-            String diagnosedDiseaseId,
-            int tnExp,
-            int fnExp,
-            int fpExp,
-            int tpExp
-    ) throws URISyntaxException, IOException {
-        testComputeBoqaCountsAgainstReference(jsonFile, diagnosedDiseaseId, tnExp, fnExp, fpExp, tpExp);
-    }
-
-    @ParameterizedTest(name = "[{index}] {arguments}")
-    @CsvFileSource(resources = "few_examples_boqa_counts_for_top_ranked_diseases.csv", numLinesToSkip = 2)
-    void testAgainstReferenceSubset(
-            String jsonFile,
-            String diagnosedDiseaseId,
-            int tnExp,
-            int fnExp,
-            int fpExp,
-            int tpExp
-    ) throws URISyntaxException, IOException {
-        testComputeBoqaCountsAgainstReference(jsonFile, diagnosedDiseaseId, tnExp, fnExp, fpExp, tpExp);
-    }
-
-    void testComputeBoqaCountsAgainstReference(
+    void testAgainstReference(
             String jsonFile,
             String diagnosedDiseaseId,
             int tnExp,
@@ -103,7 +74,27 @@ class SetCounterTest {
                 tnExp,
                 fnExp
         );
+        assertEquals(referenceBoqaCounts, computeCounts(jsonFile, diagnosedDiseaseId),
+                ReferenceCountsFile.failureMessage(REFERENCE_FILE));
+    }
 
+    /**
+     * Rewrites the reference file with the counts of the current code. Runs only with
+     * {@code -DregenerateReferenceCounts=true}; see the header of the reference file.
+     */
+    @Test
+    @EnabledIfSystemProperty(named = ReferenceCountsFile.REGENERATE_PROPERTY, matches = "true")
+    void regenerateReferenceCounts() throws URISyntaxException, IOException {
+        List<ReferenceCountsFile.Row> rows = new ArrayList<>();
+        for (ReferenceCountsFile.Row row : ReferenceCountsFile.readRows(REFERENCE_FILE)) {
+            rows.add(row.withCounts(computeCounts(row.phenopacketFile(), row.diseaseIds())));
+        }
+        ReferenceCountsFile.write(REFERENCE_FILE, SetCounterTest.class, "each phenopacket with its diagnosis",
+                TestBase.PHENOPACKETS_SOURCE, "DIAGNOSED_DISEASE_ID", rows);
+    }
+
+    private BoqaCounts computeCounts(String jsonFile, String diagnosedDiseaseId)
+            throws URISyntaxException, IOException {
         URL resourceUrl = SetCounterTest.class
                 .getResource("/org/p2gx/boqa/core/phenopackets/" + jsonFile);
         if (resourceUrl == null) {
@@ -115,12 +106,16 @@ class SetCounterTest {
         List<CandidateDisease> diagnosedCandidate = diseaseCandidateList.stream()
                 .filter(d -> Objects.equals(d.diseaseId(), Set.of(diagnosedDiseaseId)))
                 .toList();
+        if (diagnosedCandidate.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Disease " + diagnosedDiseaseId + " of " + jsonFile + " is not in the HPOA");
+        }
         PhenopacketData patient = new PhenopacketData(ppkt);
         BoqaCounterFactory context = new BoqaCounterFactory(hpo);
         Counter counter = context.createCounter(patient.getObservedTerms());
 
         List<CandidateResult> candidateResults = computeBoqaResults(patient, counter, limit, params, diagnosedCandidate);
-        assertEquals(referenceBoqaCounts, candidateResults.getFirst().counts());
+        return candidateResults.getFirst().counts();
     }
 
     @ParameterizedTest(name = "{0}")
